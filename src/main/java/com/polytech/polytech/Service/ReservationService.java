@@ -5,31 +5,31 @@ import com.polytech.polytech.entity.boite;
 import com.polytech.polytech.entity.reservation;
 import com.polytech.polytech.entity.utilisateur;
 import com.polytech.polytech.mapper.ReservationMapper;
-import com.polytech.polytech.repository.BoiteRepository;
 import com.polytech.polytech.repository.ReservationRepository;
-import com.polytech.polytech.repository.UtilisateurRepository;
+import org.springframework.http.HttpStatus;
 import org.springframework.stereotype.Service;
+import org.springframework.transaction.annotation.Transactional;
+import org.springframework.web.server.ResponseStatusException;
 
 import java.util.List;
 
 @Service
+@Transactional
 public class ReservationService {
 
     private final ReservationRepository reservationRepository;
-    private final UtilisateurRepository utilisateurRepository;
-    private final BoiteRepository boiteRepository;
+    private final UtilisateurService utilisateurService;
+    private final BoiteService boiteService;
     private final ReservationMapper reservationMapper;
 
-    public ReservationService(ReservationRepository reservationRepository,
-                              UtilisateurRepository utilisateurRepository,
-                              BoiteRepository boiteRepository,
-                              ReservationMapper reservationMapper) {
+    public ReservationService(ReservationRepository reservationRepository, UtilisateurService utilisateurService, BoiteService boiteService, ReservationMapper reservationMapper) {
         this.reservationRepository = reservationRepository;
-        this.utilisateurRepository = utilisateurRepository;
-        this.boiteRepository = boiteRepository;
+        this.utilisateurService = utilisateurService;
+        this.boiteService = boiteService;
         this.reservationMapper = reservationMapper;
     }
 
+    @Transactional(readOnly = true)
     public List<ReservationDTO> getAllReservations() {
         return reservationRepository.findAll()
                 .stream()
@@ -37,34 +37,74 @@ public class ReservationService {
                 .toList();
     }
 
+    @Transactional(readOnly = true)
+    public List<ReservationDTO> getReservationsByUtilisateurId(Long utilisateurId) {
+        return reservationRepository.findByUtilisateurId(utilisateurId)
+                .stream()
+                .map(reservationMapper::toDto)
+                .toList();
+    }
+
+    @Transactional(readOnly = true)
+    public List<ReservationDTO> getReservationsByBoiteId(Long boiteId) {
+        return reservationRepository.findByBoiteId(boiteId)
+                .stream()
+                .map(reservationMapper::toDto)
+                .toList();
+    }
+
+    @Transactional(readOnly = true)
     public ReservationDTO getReservationById(Long id) {
-        reservation existing = findReservationOrThrow(id);
-        return reservationMapper.toDto(existing);
+        reservation entity = getById(id);
+        return reservationMapper.toDto(entity);
+    }
+
+    @Transactional(readOnly = true)
+    public reservation getById(Long id) {
+        return reservationRepository.findById(id)
+                .orElseThrow(() -> reservationNotFound(id));
     }
 
     public ReservationDTO createReservation(ReservationDTO dto) {
+        validateReservationData(dto);
+
+        utilisateur u = utilisateurService.getById(dto.utilisateurId());
+        boite b = boiteService.getById(dto.boiteId());
+
+        int nbDemande = (dto.reservationVal() != null && dto.reservationVal() > 0) ? dto.reservationVal() : 1;
+        int stockActuel = (b.getQuantite() != null) ? b.getQuantite() : 0;
+
+        if (stockActuel < nbDemande) {
+            throw new ResponseStatusException(
+                    HttpStatus.BAD_REQUEST, "Stock insuffisant dans cette boîte (disponible : " + stockActuel + ")");
+        }
+
+        // Décrémente le stock disponible dans la boîte
+        b.setQuantite(stockActuel - nbDemande);
+
         reservation entity = reservationMapper.toEntity(dto);
         entity.setId(null); // force la création d'un nv enregistrement
-
-        entity.setUtilisateur(findUtilisateurOrThrow(dto.utilisateurId()));
-        entity.setBoite(findBoiteOrThrow(dto.boiteId()));
+        entity.setReservation(nbDemande);
+        entity.setUtilisateur(u);
+        entity.setBoite(b);
 
         reservation saved = reservationRepository.save(entity);
         return reservationMapper.toDto(saved);
     }
 
     public ReservationDTO updateReservation(Long id, ReservationDTO dto) {
-        reservation existing = findReservationOrThrow(id);
+        validateReservationData(dto);
+        reservation existing = getById(id);
 
         existing.setReservation(dto.reservationVal());
         existing.setDateDebut(dto.dateDebut());
         existing.setDateFin(dto.dateFin());
 
         if (dto.utilisateurId() != null) {
-            existing.setUtilisateur(findUtilisateurOrThrow(dto.utilisateurId()));
+            existing.setUtilisateur(utilisateurService.getById(dto.utilisateurId()));
         }
         if (dto.boiteId() != null) {
-            existing.setBoite(findBoiteOrThrow(dto.boiteId()));
+            existing.setBoite(boiteService.getById(dto.boiteId()));
         }
 
         reservation updated = reservationRepository.save(existing);
@@ -72,36 +112,38 @@ public class ReservationService {
     }
 
     public void deleteReservation(Long id) {
-        if (!reservationRepository.existsById(id)) {
-            throw reservationNotFound(id);
+        reservation existing = getById(id);
+
+        // Restitue la quantité réservée dans la boîte
+        boite b = existing.getBoite();
+        if (b != null && existing.getReservation() != null) {
+            int stockActuel = (b.getQuantite() != null) ? b.getQuantite() : 0;
+            b.setQuantite(stockActuel + existing.getReservation());
         }
-        reservationRepository.deleteById(id);
+
+        reservationRepository.delete(existing);
     }
 
-    private reservation findReservationOrThrow(Long id) {
-        return reservationRepository.findById(id)
-                .orElseThrow(() -> reservationNotFound(id));
+    /**
+     * Vérifie que les id obligatoires sont présents et que les dates sont cohérentes.
+     */
+    private void validateReservationData(ReservationDTO dto) {
+        if (dto == null || dto.utilisateurId() == null || dto.boiteId() == null) {
+            throw new ResponseStatusException(
+                    HttpStatus.BAD_REQUEST, "L'identifiant de l'utilisateur et de la boîte sont obligatoires");
+        }
+        if (dto.dateDebut() == null || dto.dateFin() == null) {
+            throw new ResponseStatusException(
+                    HttpStatus.BAD_REQUEST, "Les dates de début et de fin sont obligatoires");
+        }
+        if (!dto.dateFin().isAfter(dto.dateDebut())) {
+            throw new ResponseStatusException(
+                    HttpStatus.BAD_REQUEST, "La date de fin doit être postérieure à la date de début");
+        }
     }
 
-    private utilisateur findUtilisateurOrThrow(Long id) {
-        return utilisateurRepository.findById(id)
-                .orElseThrow(() -> utilisateurNotFound(id));
-    }
-
-    private boite findBoiteOrThrow(Long id) {
-        return boiteRepository.findById(id)
-                .orElseThrow(() -> boiteNotFound(id));
-    }
-
-    private RuntimeException reservationNotFound(Long id) {
-        return new RuntimeException("Réservation introuvable avec l'id : " + id);
-    }
-
-    private RuntimeException utilisateurNotFound(Long id) {
-        return new RuntimeException("Utilisateur introuvable avec l'id : " + id);
-    }
-
-    private RuntimeException boiteNotFound(Long id) {
-        return new RuntimeException("Boîte introuvable avec l'id : " + id);
+    private ResponseStatusException reservationNotFound(Long id) {
+        return new ResponseStatusException(
+                HttpStatus.NOT_FOUND, "Réservation introuvable avec l'id : " + id);
     }
 }
