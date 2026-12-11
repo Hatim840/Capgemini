@@ -1,12 +1,12 @@
 spring:
   application:
     name: TP_CAPGEMINI
+
   datasource:
-    url: jdbc:mariadb://localhost:3306/boite
+    url: jdbc:mariadb://127.0.0.1:3306/tpframework
     username: root
     password: root
     driver-class-name: org.mariadb.jdbc.Driver
+
   jpa:
-    properties:
-      hibernate.dialect: org.hibernate.dialect.MariaDBDialect
     show-sql: true

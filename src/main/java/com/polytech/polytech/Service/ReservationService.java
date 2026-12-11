@@ -71,7 +71,7 @@ public class ReservationService {
         utilisateur u = utilisateurService.getById(dto.utilisateurId());
         boite b = boiteService.getById(dto.boiteId());
 
-        int nbDemande = (dto.reservationVal() != null && dto.reservationVal() > 0) ? dto.reservationVal() : 1;
+        int nbDemande = dto.reservationVal();
         int stockActuel = (b.getQuantite() != null) ? b.getQuantite() : 0;
 
         if (stockActuel < nbDemande) {
@@ -131,6 +131,13 @@ public class ReservationService {
         if (dto == null || dto.utilisateurId() == null || dto.boiteId() == null) {
             throw new ResponseStatusException(
                     HttpStatus.BAD_REQUEST, "L'identifiant de l'utilisateur et de la boîte sont obligatoires");
+
+        }
+        if (dto.reservationVal() == null || dto.reservationVal() <= 0) {
+            throw new ResponseStatusException(
+                    HttpStatus.BAD_REQUEST,
+                    "La quantité réservée doit être supérieure à zéro"
+            );
         }
         if (dto.dateDebut() == null || dto.dateFin() == null) {
             throw new ResponseStatusException(

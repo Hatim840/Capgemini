@@ -1,0 +1,201 @@
+
+<!DOCTYPE html>
+<html lang="fr">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Gestion des réservations</title>
+    <style>
+        body {
+            font-family: Arial, sans-serif;
+            background: #f3f5f8;
+            padding: 30px;
+        }
+
+        .container {
+            max-width: 550px;
+            margin: auto;
+            background: white;
+            padding: 25px;
+            border-radius: 12px;
+            box-shadow: 0 3px 15px #0001;
+        }
+
+        h1 { text-align: center; color: #263b59; }
+
+        label {
+            display: block;
+            margin-top: 15px;
+            font-weight: bold;
+        }
+
+        select, input, button {
+            width: 100%;
+            padding: 11px;
+            margin-top: 7px;
+            box-sizing: border-box;
+            border: 1px solid #ccc;
+            border-radius: 6px;
+        }
+
+        button {
+            margin-top: 22px;
+            background: #2459a6;
+            color: white;
+            border: none;
+            cursor: pointer;
+            font-weight: bold;
+        }
+
+        button:hover { background: #17437f; }
+
+        #resultat {
+            margin-top: 20px;
+            white-space: pre-wrap;
+        }
+    </style>
+</head>
+<body>
+
+<div class="container">
+    <h1>Créer une réservation</h1>
+
+    <form id="reservationForm">
+
+        <label for="utilisateur">Utilisateur</label>
+        <select id="utilisateur" required>
+            <option value="">Chargement...</option>
+        </select>
+
+        <label for="boite">Boîte</label>
+        <select id="boite" required>
+            <option value="">Chargement...</option>
+        </select>
+
+        <label for="quantite">Quantité à réserver</label>
+        <input type="number" id="quantite" min="1" value="1" required>
+
+        <label for="dateDebut">Date de début</label>
+        <input type="datetime-local" id="dateDebut" required>
+
+        <label for="dateFin">Date de fin</label>
+        <input type="datetime-local" id="dateFin" required>
+
+        <button type="submit">Créer la réservation</button>
+
+    </form>
+
+    <div id="resultat"></div>
+</div>
+
+<script>
+    const utilisateurSelect = document.getElementById("utilisateur");
+    const boiteSelect = document.getElementById("boite");
+    const resultat = document.getElementById("resultat");
+
+    // Charger les utilisateurs
+    async function chargerUtilisateurs() {
+        const response = await fetch("/api/utilisateurs");
+
+        if (!response.ok) {
+            throw new Error("Impossible de charger les utilisateurs");
+        }
+
+        const utilisateurs = await response.json();
+
+        utilisateurSelect.innerHTML =
+            '<option value="">Choisir un utilisateur</option>';
+
+        utilisateurs.forEach(u => {
+            const option = document.createElement("option");
+            option.value = u.id;
+            option.textContent = u.prenom + " " + u.nom;
+            utilisateurSelect.appendChild(option);
+        });
+    }
+
+    // Charger les boîtes
+    async function chargerBoites() {
+        const response = await fetch("/api/boites");
+
+        if (!response.ok) {
+            throw new Error("Impossible de charger les boîtes");
+        }
+
+        const boites = await response.json();
+
+        boiteSelect.innerHTML =
+            '<option value="">Choisir une boîte</option>';
+
+        boites.forEach(b => {
+            const option = document.createElement("option");
+            option.value = b.id;
+            option.textContent =
+                b.nom + " (stock : " + b.quantite + ")";
+            boiteSelect.appendChild(option);
+        });
+    }
+
+    // Charger les données au démarrage
+    async function initialiser() {
+        try {
+            await Promise.all([
+                chargerUtilisateurs(),
+                chargerBoites()
+            ]);
+        } catch (error) {
+            resultat.textContent = error.message;
+        }
+    }
+
+    // Envoyer la réservation au backend
+    document.getElementById("reservationForm")
+        .addEventListener("submit", async function(event) {
+
+            event.preventDefault();
+
+            const reservation = {
+                utilisateurId: Number(utilisateurSelect.value),
+                boiteId: Number(boiteSelect.value),
+                reservationVal: Number(
+                    document.getElementById("quantite").value
+                ),
+                dateDebut: document.getElementById("dateDebut").value,
+                dateFin: document.getElementById("dateFin").value
+            };
+
+            try {
+                const response = await fetch("/api/reservations", {
+                    method: "POST",
+                    headers: {
+                        "Content-Type": "application/json"
+                    },
+                    body: JSON.stringify(reservation)
+                });
+
+                const data = await response.json();
+
+                if (!response.ok) {
+                    throw new Error(
+                        data.message || data.detail ||
+                        "Erreur lors de la création"
+                    );
+                }
+
+                resultat.textContent =
+                    "Réservation créée avec succès !\n" +
+                    JSON.stringify(data, null, 2);
+
+                await chargerBoites();
+
+            } catch (error) {
+                resultat.textContent =
+                    "Erreur : " + error.message;
+            }
+        });
+
+    initialiser();
+</script>
+
+</body>
+</html>
