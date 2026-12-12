@@ -1,0 +1,220 @@
+
+<!DOCTYPE html>
+<html lang="fr">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Gestion des utilisateurs</title>
+
+    <style>
+        body {
+            font-family: Arial, sans-serif;
+            background: #f3f5f8;
+            padding: 30px;
+        }
+
+        .container {
+            max-width: 550px;
+            margin: auto;
+            background: white;
+            padding: 25px;
+            border-radius: 12px;
+            box-shadow: 0 3px 15px #0001;
+        }
+
+        h1 {
+            text-align: center;
+            color: #263b59;
+        }
+
+        label {
+            display: block;
+            margin-top: 15px;
+            font-weight: bold;
+        }
+
+        input, button {
+            width: 100%;
+            padding: 11px;
+            margin-top: 7px;
+            box-sizing: border-box;
+            border: 1px solid #ccc;
+            border-radius: 6px;
+        }
+
+        button {
+            margin-top: 22px;
+            background: #2459a6;
+            color: white;
+            border: none;
+            cursor: pointer;
+            font-weight: bold;
+        }
+
+        button:hover {
+            background: #17437f;
+        }
+
+        button:disabled {
+            background: #888;
+            cursor: not-allowed;
+        }
+
+        #resultat {
+            margin-top: 20px;
+            white-space: pre-wrap;
+            overflow-wrap: anywhere;
+        }
+
+        .succes {
+            color: #187a35;
+        }
+
+        .erreur {
+            color: #c0392b;
+        }
+
+        .info {
+            color: #555;
+            font-size: 13px;
+            margin-top: 6px;
+        }
+    </style>
+</head>
+
+<body>
+
+<div class="container">
+
+    <h1>Créer un utilisateur</h1>
+
+    <form id="utilisateurForm">
+
+        <label for="nom">Nom</label>
+        <input type="text" id="nom" required>
+
+        <label for="prenom">Prénom</label>
+        <input type="text" id="prenom" required>
+
+        <label for="mail">Adresse e-mail</label>
+        <input type="email" id="mail" required>
+
+        <label for="username">Nom d'utilisateur</label>
+        <input type="text" id="username" required>
+
+        <label for="password">Mot de passe</label>
+        <input
+                type="password"
+                id="password"
+                minlength="8"
+                autocomplete="new-password"
+                required
+        >
+        <p class="info">8 caractères minimum.</p>
+
+        <button type="submit" id="boutonCreation">
+            Créer l'utilisateur
+        </button>
+
+    </form>
+
+    <div id="resultat"></div>
+
+</div>
+
+<script>
+    const resultat = document.getElementById("resultat");
+    const formulaire = document.getElementById("utilisateurForm");
+    const boutonCreation = document.getElementById("boutonCreation");
+
+    formulaire.addEventListener("submit", async function(event) {
+
+        event.preventDefault();
+
+        const utilisateur = {
+            nom: document.getElementById("nom").value.trim(),
+            prenom: document.getElementById("prenom").value.trim(),
+            mail: document.getElementById("mail").value.trim(),
+            username: document.getElementById("username").value.trim(),
+            password: document.getElementById("password").value
+        };
+
+        if (!utilisateur.nom ||
+            !utilisateur.prenom ||
+            !utilisateur.mail ||
+            !utilisateur.username ||
+            !utilisateur.password.trim()) {
+
+            resultat.className = "erreur";
+            resultat.textContent =
+                "Tous les champs sont obligatoires.";
+            return;
+        }
+
+        if (utilisateur.password.length < 8) {
+            resultat.className = "erreur";
+            resultat.textContent =
+                "Le mot de passe doit contenir au moins 8 caractères.";
+            return;
+        }
+
+        try {
+            boutonCreation.disabled = true;
+            boutonCreation.textContent = "Création en cours...";
+
+            resultat.textContent = "";
+
+            const response = await fetch("/api/utilisateurs", {
+                method: "POST",
+                headers: {
+                    "Content-Type": "application/json"
+                },
+                body: JSON.stringify(utilisateur)
+            });
+
+            const texte = await response.text();
+
+            let data = {};
+
+            try {
+                data = texte ? JSON.parse(texte) : {};
+            } catch (e) {
+                data = {};
+            }
+
+            if (!response.ok) {
+                throw new Error(
+                    data.detail ||
+                    data.message ||
+                    data.error ||
+                    texte ||
+                    "Erreur HTTP " + response.status
+                );
+            }
+
+            resultat.className = "succes";
+            resultat.textContent =
+                "Utilisateur créé avec succès !\n\n" +
+                "Identifiant : " + data.id + "\n" +
+                "Nom : " + data.nom + "\n" +
+                "Prénom : " + data.prenom + "\n" +
+                "E-mail : " + data.mail + "\n" +
+                "Username : " + data.username;
+
+            formulaire.reset();
+
+        } catch (error) {
+
+            resultat.className = "erreur";
+            resultat.textContent =
+                "Erreur : " + error.message;
+
+        } finally {
+            boutonCreation.disabled = false;
+            boutonCreation.textContent = "Créer l'utilisateur";
+        }
+    });
+</script>
+
+</body>
+</html>

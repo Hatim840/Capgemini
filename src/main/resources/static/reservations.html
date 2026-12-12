@@ -1,10 +1,11 @@
-
+```html
 <!DOCTYPE html>
 <html lang="fr">
 <head>
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
     <title>Gestion des réservations</title>
+
     <style>
         body {
             font-family: Arial, sans-serif;
@@ -13,7 +14,7 @@
         }
 
         .container {
-            max-width: 550px;
+            max-width: 650px;
             margin: auto;
             background: white;
             padding: 25px;
@@ -21,7 +22,10 @@
             box-shadow: 0 3px 15px #0001;
         }
 
-        h1 { text-align: center; color: #263b59; }
+        h1, h2 {
+            text-align: center;
+            color: #263b59;
+        }
 
         label {
             display: block;
@@ -47,17 +51,46 @@
             font-weight: bold;
         }
 
-        button:hover { background: #17437f; }
+        button:hover {
+            background: #17437f;
+        }
 
         #resultat {
             margin-top: 20px;
             white-space: pre-wrap;
         }
+
+        .reservation {
+            border: 1px solid #ddd;
+            border-radius: 8px;
+            padding: 15px;
+            margin-top: 15px;
+            background: #fafafa;
+        }
+
+        .reservation p {
+            margin: 7px 0;
+        }
+
+        .bouton-supprimer {
+            background: #c0392b;
+            margin-top: 10px;
+        }
+
+        .bouton-supprimer:hover {
+            background: #922b21;
+        }
+
+        #listeReservations {
+            margin-top: 20px;
+        }
     </style>
 </head>
+
 <body>
 
 <div class="container">
+
     <h1>Créer une réservation</h1>
 
     <form id="reservationForm">
@@ -86,12 +119,22 @@
     </form>
 
     <div id="resultat"></div>
+
+    <hr style="margin-top: 30px;">
+
+    <h2>Réservations existantes</h2>
+
+    <div id="listeReservations">
+        Chargement des réservations...
+    </div>
+
 </div>
 
 <script>
     const utilisateurSelect = document.getElementById("utilisateur");
     const boiteSelect = document.getElementById("boite");
     const resultat = document.getElementById("resultat");
+    const listeReservations = document.getElementById("listeReservations");
 
     // Charger les utilisateurs
     async function chargerUtilisateurs() {
@@ -136,19 +179,118 @@
         });
     }
 
+    // Charger et afficher les réservations
+    async function chargerReservations() {
+        try {
+            const response = await fetch("/api/reservations");
+
+            if (!response.ok) {
+                throw new Error("Impossible de charger les réservations");
+            }
+
+            const reservations = await response.json();
+
+            listeReservations.innerHTML = "";
+
+            if (reservations.length === 0) {
+                listeReservations.textContent =
+                    "Aucune réservation pour le moment.";
+                return;
+            }
+
+            reservations.forEach(r => {
+                const bloc = document.createElement("div");
+                bloc.className = "reservation";
+
+                const titre = document.createElement("h3");
+                titre.textContent = "Réservation #" + r.id;
+
+                const utilisateur = document.createElement("p");
+                utilisateur.textContent =
+                    "Utilisateur : " + r.utilisateurId;
+
+                const boite = document.createElement("p");
+                boite.textContent = "Boîte : " + r.boiteId;
+
+                const quantite = document.createElement("p");
+                quantite.textContent =
+                    "Quantité réservée : " + r.reservationVal;
+
+                const debut = document.createElement("p");
+                debut.textContent = "Date de début : " + r.dateDebut;
+
+                const fin = document.createElement("p");
+                fin.textContent = "Date de fin : " + r.dateFin;
+
+                const bouton = document.createElement("button");
+                bouton.textContent = "Supprimer cette réservation";
+                bouton.className = "bouton-supprimer";
+
+                bouton.addEventListener("click", () => {
+                    supprimerReservation(r.id);
+                });
+
+                bloc.appendChild(titre);
+                bloc.appendChild(utilisateur);
+                bloc.appendChild(boite);
+                bloc.appendChild(quantite);
+                bloc.appendChild(debut);
+                bloc.appendChild(fin);
+                bloc.appendChild(bouton);
+
+                listeReservations.appendChild(bloc);
+            });
+
+        } catch (error) {
+            listeReservations.textContent = "Erreur : " + error.message;
+        }
+    }
+
+    // Supprimer une réservation
+    async function supprimerReservation(id) {
+        const confirmation = confirm(
+            "Voulez-vous vraiment supprimer la réservation #" + id + " ?"
+        );
+
+        if (!confirmation) {
+            return;
+        }
+
+        try {
+            const response = await fetch("/api/reservations/" + id, {
+                method: "DELETE"
+            });
+
+            if (!response.ok) {
+                throw new Error("Impossible de supprimer la réservation");
+            }
+
+            resultat.textContent =
+                "Réservation #" + id + " supprimée avec succès !";
+
+            // Actualiser la liste et les stocks
+            await chargerReservations();
+            await chargerBoites();
+
+        } catch (error) {
+            resultat.textContent = "Erreur : " + error.message;
+        }
+    }
+
     // Charger les données au démarrage
     async function initialiser() {
         try {
             await Promise.all([
                 chargerUtilisateurs(),
-                chargerBoites()
+                chargerBoites(),
+                chargerReservations()
             ]);
         } catch (error) {
             resultat.textContent = error.message;
         }
     }
 
-    // Envoyer la réservation au backend
+    // Créer une réservation
     document.getElementById("reservationForm")
         .addEventListener("submit", async function(event) {
 
@@ -187,10 +329,10 @@
                     JSON.stringify(data, null, 2);
 
                 await chargerBoites();
+                await chargerReservations();
 
             } catch (error) {
-                resultat.textContent =
-                    "Erreur : " + error.message;
+                resultat.textContent = "Erreur : " + error.message;
             }
         });
 
@@ -199,3 +341,4 @@
 
 </body>
 </html>
+```

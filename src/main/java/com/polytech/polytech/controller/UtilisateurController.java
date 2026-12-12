@@ -15,6 +15,7 @@ import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RestController;
 
 import java.util.List;
+import com.polytech.polytech.dto.CreateUtilisateurDTO;
 
 @RestController
 @RequestMapping("/api/utilisateurs")
@@ -37,10 +38,14 @@ public class UtilisateurController {
     }
 
     @PostMapping
-    public ResponseEntity<UtilisateurDTO> createUtilisateur(@RequestBody UtilisateurDTO dto) {
+    public ResponseEntity<UtilisateurDTO> createUtilisateur(
+            @RequestBody CreateUtilisateurDTO dto) {
+
         UtilisateurDTO created = utilisateurService.createUtilisateur(dto);
+
         return ResponseEntity.status(HttpStatus.CREATED).body(created);
     }
+
 
     @PutMapping("/{id}")
     public ResponseEntity<UtilisateurDTO> updateUtilisateur(@PathVariable Long id, @RequestBody UtilisateurDTO dto) {

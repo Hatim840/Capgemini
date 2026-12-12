@@ -8,6 +8,8 @@ import org.springframework.http.HttpStatus;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 import org.springframework.web.server.ResponseStatusException;
+import com.polytech.polytech.dto.CreateUtilisateurDTO;
+import org.springframework.security.crypto.password.PasswordEncoder;
 
 import java.util.List;
 
@@ -17,10 +19,16 @@ public class UtilisateurService {
 
     private final UtilisateurRepository utilisateurRepository;
     private final UtilisateurMapper utilisateurMapper;
+    private final PasswordEncoder passwordEncoder;
 
-    public UtilisateurService(UtilisateurRepository utilisateurRepository, UtilisateurMapper utilisateurMapper) {
+    public UtilisateurService(
+            UtilisateurRepository utilisateurRepository,
+            UtilisateurMapper utilisateurMapper,
+            PasswordEncoder passwordEncoder) {
+
         this.utilisateurRepository = utilisateurRepository;
         this.utilisateurMapper = utilisateurMapper;
+        this.passwordEncoder = passwordEncoder;
     }
 
     @Transactional(readOnly = true)
@@ -44,6 +52,8 @@ public class UtilisateurService {
     }
 
     public UtilisateurDTO createUtilisateur(UtilisateurDTO dto) {
+
+        validateUtilisateurData(dto);
         checkUsernameAvailable(dto.username(), null);
         checkMailAvailable(dto.mail(), null);
 
@@ -54,7 +64,41 @@ public class UtilisateurService {
         return utilisateurMapper.toDto(saved);
     }
 
+
+    public UtilisateurDTO createUtilisateur(CreateUtilisateurDTO dto) {
+        if (dto == null || dto.password() == null
+                || dto.password().isBlank()) {
+            throw new ResponseStatusException(
+                    HttpStatus.BAD_REQUEST,
+                    "Le mot de passe est obligatoire"
+            );
+        }
+
+        UtilisateurDTO utilisateurDTO = new UtilisateurDTO(
+                null,
+                dto.nom(),
+                dto.prenom(),
+                dto.mail(),
+                dto.username()
+        );
+
+        validateUtilisateurData(utilisateurDTO);
+        checkUsernameAvailable(dto.username(), null);
+        checkMailAvailable(dto.mail(), null);
+
+        utilisateur entity = utilisateurMapper.toEntity(utilisateurDTO);
+
+        entity.setPassword(passwordEncoder.encode(dto.password()));
+
+        utilisateur saved = utilisateurRepository.save(entity);
+
+        return utilisateurMapper.toDto(saved);
+    }
+
+
     public UtilisateurDTO updateUtilisateur(Long id, UtilisateurDTO dto) {
+
+        validateUtilisateurData(dto);
         utilisateur existing = getById(id);
 
         checkUsernameAvailable(dto.username(), id);
@@ -75,6 +119,33 @@ public class UtilisateurService {
         }
         utilisateurRepository.deleteById(id);
     }
+
+    private void validateUtilisateurData(UtilisateurDTO dto) {
+        if (dto == null) {
+            throw new ResponseStatusException(
+                    HttpStatus.BAD_REQUEST,
+                    "Les données de l'utilisateur sont obligatoires"
+            );
+        }
+
+        if (dto.nom() == null || dto.nom().isBlank()
+                || dto.prenom() == null || dto.prenom().isBlank()
+                || dto.username() == null || dto.username().isBlank()
+                || dto.mail() == null || dto.mail().isBlank()) {
+            throw new ResponseStatusException(
+                    HttpStatus.BAD_REQUEST,
+                    "Tous les champs obligatoires doivent être renseignés"
+            );
+        }
+
+        if (!dto.mail().matches("^[A-Za-z0-9+_.-]+@[A-Za-z0-9.-]+$")) {
+            throw new ResponseStatusException(
+                    HttpStatus.BAD_REQUEST,
+                    "L'adresse e-mail n'est pas valide"
+            );
+        }
+    }
+
 
     /**
      * Vérifie que le nom d'utilisateur n'appartient pas à personne d'autre.
